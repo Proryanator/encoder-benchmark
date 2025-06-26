@@ -266,7 +266,7 @@ your cards for you.
 
 ### SSD Read Speed Requirements
 
-Here's the sequential read speeds you'll need to benchmark specific resoultion & fps combos. If your SSD is not fast
+Here's the sequential read speeds you'll need to benchmark specific resolution & fps combos. If your SSD is not fast
 enough, your maximum fps scores will be lower due to i/o bottlenecking.
 
 ```text
@@ -315,7 +315,7 @@ you're more than welcome to use other IDE's.
 It's suggested that you setup automatic formatting in RustRover to avoid the `rustfmt` job failing and blocking your PR.
 
 Go to Settings -> Languages and Frameworks -> Rust -> Rustfmt, and
-enable `Use Rustfmt instead of the build-in formatter` and `Run Rustfmt automatically on Save`.
+enable `Use Rustfmt instead of the built-in formatter` and `Run Rustfmt automatically on Save`.
 
 ![rustrover-rustfmt.png](docs%2Frustrover-rustfmt.png)
 
