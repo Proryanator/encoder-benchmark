@@ -16,31 +16,54 @@ pub struct Nvenc {
     permutations: Vec<String>,
     index: i32,
     gpu: u8,
+    using_bitrate: bool,
+    codec: NvencCodec,
+}
+
+#[derive(Copy, Clone)]
+pub enum NvencCodec {
+    H264,
+    HEVC,
+    AV1
 }
 
 impl Nvenc {
-    pub fn new(is_hevc: bool, gpu: u8, no_b_frames: bool) -> Self {
+    pub fn new(codec: NvencCodec, gpu: u8, no_b_frames: bool, using_bitrate: bool) -> Self {
         Self {
             presets: get_nvenc_presets(),
             tunes: get_nvenc_tunes(),
             // this is the only difference between hevc & h264
-            profiles: if is_hevc { vec!["main"] } else { vec!["high"] },
+            profiles: match codec {
+                NvencCodec::H264 => vec!["high"],
+                NvencCodec::HEVC => vec!["main"],
+                NvencCodec::AV1  => vec![], // av1 doesn't have a profile parameter
+            },
             // leaving out vbr rate controls as these are not ideal for game streaming
-            rate_controls: vec!["cbr"],
+            rate_controls: if using_bitrate { vec!["cbr"] } else { vec!["vbr"] },
             no_b_frames,
             permutations: Vec::new(),
             // starts at -1, so that first next() will return the first element
             index: -1,
             gpu,
+            using_bitrate,
+            codec,
         }
     }
 
     pub fn get_benchmark_settings(&self) -> String {
-        return format!(
-            "-preset p1 -tune ll -profile:v {} -rc cbr -cbr true -gpu {}",
-            self.profiles.get(0).unwrap(),
-            self.gpu
-        );
+        match self.codec {
+            NvencCodec::AV1 => format!(
+                "-preset p1 -tune ll {} -gpu {}",
+                if self.using_bitrate { "-rc cbr -cbr true" } else { "-rc vbr -cbr false" },
+                self.gpu,
+            ),
+            _ => format!(
+                "-preset p1 -tune ll -profile:v {} {} -gpu {}",
+                self.profiles.get(0).unwrap(),
+                if self.using_bitrate { "-rc cbr -cbr true" } else { "-rc vbr -cbr false" },
+                self.gpu,
+            ),
+        }
     }
 
     fn has_next(&self) -> bool {
@@ -64,6 +87,8 @@ struct NvencSettings {
     rate_control: &'static str,
     no_b_frame: bool,
     gpu: u8,
+    using_bitrate: bool,
+    codec: NvencCodec
 }
 
 impl NvencSettings {
@@ -73,8 +98,13 @@ impl NvencSettings {
         args.push_str(self.preset);
         args.push_str(" -tune ");
         args.push_str(self.tune);
-        args.push_str(" -profile:v ");
-        args.push_str(self.profile);
+        match self.codec {
+            NvencCodec::AV1 => {}, // don't add profile parameter for AV1
+            _ => {
+                args.push_str(" -profile:v ");
+                args.push_str(self.profile);
+            }
+        }
         args.push_str(" -rc ");
         args.push_str(self.rate_control);
         // user may have opted out of using b frames
@@ -82,8 +112,8 @@ impl NvencSettings {
             args.push_str(" -b_ref_mode 0");
         }
 
-        // always set this to constant bit rate to ensure reliable stream
-        args.push_str(" -cbr true");
+        args.push_str(if self.using_bitrate {" -cbr true" } else { " -cbr false" } );
+        
         args.push_str(" -gpu ");
         args.push_str(self.gpu.to_string().as_str());
 
@@ -117,14 +147,22 @@ impl Permute for Nvenc {
         // clear the vectors if there were entries before
         self.permutations.clear();
 
-        let mut permutations = vec![
-            &self.presets,
-            &self.tunes,
-            &self.profiles,
-            &self.rate_controls,
-        ]
-        .into_iter()
-        .multi_cartesian_product();
+        let mut permutations = if self.profiles.len() == 0 { 
+            vec![
+                    &self.presets,
+                    &self.tunes,
+                    &self.rate_controls,
+                ]
+            } else {
+                vec![
+                    &self.presets,
+                    &self.tunes,
+                    &self.profiles,
+                    &self.rate_controls,
+                ]
+            }
+            .into_iter()
+            .multi_cartesian_product();
 
         loop {
             let perm = permutations.next();
@@ -136,10 +174,12 @@ impl Permute for Nvenc {
             let settings = NvencSettings {
                 preset: unwrapped_perm.get(0).unwrap(),
                 tune: unwrapped_perm.get(1).unwrap(),
-                profile: unwrapped_perm.get(2).unwrap(),
-                rate_control: unwrapped_perm.get(3).unwrap(),
+                profile: if self.profiles.len() == 0 { "" } else { unwrapped_perm.get(2).unwrap() },
+                rate_control: if self.profiles.len() == 0 { unwrapped_perm.get(2).unwrap() } else { unwrapped_perm.get(3).unwrap() },
                 no_b_frame: self.no_b_frames,
                 gpu: self.gpu,
+                using_bitrate: self.using_bitrate,
+                codec: self.codec,
             };
 
             self.permutations.push(settings.to_string());
@@ -186,19 +226,25 @@ mod tests {
 
     #[test]
     fn create_h264_test() {
-        let nvenc = Nvenc::new(false, 0, false);
+        let nvenc = Nvenc::new(crate::nvenc::NvencCodec::H264, 0, false, false);
         assert!(nvenc.profiles.contains(&"high"));
     }
 
     #[test]
     fn create_hevc_test() {
-        let nvenc = Nvenc::new(true, 0, false);
+        let nvenc = Nvenc::new(crate::nvenc::NvencCodec::HEVC, 0, false, false);
         assert!(nvenc.profiles.contains(&"main"));
     }
 
     #[test]
+    fn create_av1_test() {
+        let nvenc = Nvenc::new(crate::nvenc::NvencCodec::AV1, 0, false, false);
+        assert!(nvenc.profiles.len() == 0);
+    }
+
+    #[test]
     fn iterate_to_end_test() {
-        let mut nvenc = Nvenc::new(false, 0, false);
+        let mut nvenc = Nvenc::new(crate::nvenc::NvencCodec::H264, 0, false, false);
         let perm_count = nvenc.init().len();
 
         let mut total = 0;
@@ -212,20 +258,20 @@ mod tests {
 
     #[test]
     fn total_permutations_test() {
-        let mut nvenc = Nvenc::new(false, 0, false);
+        let mut nvenc = Nvenc::new(crate::nvenc::NvencCodec::H264, 0, false, false);
         assert_eq!(nvenc.init().len(), get_expected_len(&nvenc));
     }
 
     #[test]
     fn init_twice_not_double_test() {
-        let mut nvenc = Nvenc::new(false, 0, false);
+        let mut nvenc = Nvenc::new(crate::nvenc::NvencCodec::H264, 0, false, false);
         nvenc.init();
         assert_eq!(nvenc.init().len(), get_expected_len(&nvenc));
     }
 
     #[test]
     fn no_b_frame_test() {
-        let mut nvenc = Nvenc::new(false, 0, true);
+        let mut nvenc = Nvenc::new(crate::nvenc::NvencCodec::H264, 0, true, false);
         nvenc.init();
         assert_eq!(nvenc.no_b_frames, true);
     }
