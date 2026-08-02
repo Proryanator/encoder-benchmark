@@ -2,6 +2,7 @@ use clap::Parser;
 
 use cli::cli_util::{
     are_all_source_files_present, error_with_ack, get_repo_url, standard_cli_check,
+    validate_vaapi_options,
 };
 use cli::supported::get_supported_inputs;
 
@@ -28,10 +29,13 @@ pub struct BenchmarkCli {
     /// the GPU you wish to run the encode on; defaults to the first/only GPU found in your system
     #[arg(short, long, default_value = "0")]
     pub gpu: u8,
+    /// DRM render node used by VAAPI encoders
+    #[arg(long, value_name = "device", default_value = "/dev/dri/renderD128")]
+    pub vaapi_device: String,
     /// whether to run decode benchmark as well; defaults to off, as this will take up more storage space
     #[arg(short, long)]
     pub decode: bool,
-    /// adds in '-pix_fmt yuv420p10le' to force 10-bit encoding
+    /// forces 10-bit encoding; VAAPI HEVC uploads p010 hardware frames
     #[arg(short, long)]
     pub ten_bit: bool,
     // this is an internal option not intended to be exposed to the end user
@@ -57,6 +61,7 @@ impl BenchmarkCli {
             log_output_directory: String::from(""),
             verbose: false,
             gpu: 0,
+            vaapi_device: String::from("/dev/dri/renderD128"),
             decode: false,
             ten_bit: false,
             was_ui_opened: false,
@@ -70,6 +75,12 @@ impl BenchmarkCli {
             &self.encoder,
             &self.source_file,
             &self.files_directory,
+            self.was_ui_opened,
+        );
+        validate_vaapi_options(
+            &self.encoder,
+            &self.vaapi_device,
+            self.ten_bit,
             self.was_ui_opened,
         );
 

@@ -178,6 +178,7 @@ fn calc_vmaf_score(
         p.bitrate.clone(),
         p.decode_run,
         p.ten_bit,
+        p.vaapi_device.clone(),
     );
 
     println!(

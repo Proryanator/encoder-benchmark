@@ -8,6 +8,7 @@ use codecs::get_vendor_for_codec;
 use codecs::nvenc::Nvenc;
 use codecs::permute::Permute;
 use codecs::qsv::QSV;
+use codecs::vaapi::Vaapi;
 use codecs::vendor::Vendor;
 use engine::permutation_engine::PermutationEngine;
 use permutation::permutation::Permutation;
@@ -42,6 +43,9 @@ fn main() {
             }
             Vendor::Apple => {
                 build_apple_silicon_h264_permutations(&mut engine, &cli, bitrate);
+            }
+            Vendor::Vaapi => {
+                build_vaapi_setting_permutations(&mut engine, &cli, bitrate);
             }
             Vendor::Unknown => {}
         }
@@ -124,6 +128,32 @@ fn build_amf_setting_permutations(engine: &mut PermutationEngine, cli: &Permutor
         engine.add(permutation);
 
         // break out early here to just make 1 permutation
+        if cli.test_run {
+            break;
+        }
+    }
+}
+
+fn build_vaapi_setting_permutations(
+    engine: &mut PermutationEngine,
+    cli: &PermutorCli,
+    bitrate: u32,
+) {
+    let mut vaapi = Vaapi::new(&cli.encoder, cli.ten_bit);
+    vaapi.init();
+
+    while let Some((_encoder_index, settings)) = vaapi.next() {
+        let mut permutation = Permutation::new(cli.source_file.clone(), cli.encoder.clone());
+        permutation.encoder_settings = settings;
+        permutation.bitrate = bitrate;
+        permutation.check_quality = cli.check_quality;
+        permutation.verbose = cli.verbose;
+        permutation.detect_overload = cli.detect_overload;
+        permutation.allow_duplicates = cli.allow_duplicate_scores;
+        permutation.ten_bit = cli.ten_bit;
+        permutation.vaapi_device = cli.vaapi_device.clone();
+        engine.add(permutation);
+
         if cli.test_run {
             break;
         }

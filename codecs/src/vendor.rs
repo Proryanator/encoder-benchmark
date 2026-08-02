@@ -3,5 +3,6 @@ pub enum Vendor {
     AMD,
     IntelQSV,
     Apple,
+    Vaapi,
     Unknown,
 }

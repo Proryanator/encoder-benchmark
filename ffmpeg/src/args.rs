@@ -21,6 +21,7 @@ pub struct FfmpegArgs {
     pub stats_period: c_float,
     pub decode: bool,
     pub ten_bit: bool,
+    pub vaapi_device: String,
 }
 
 impl Default for FfmpegArgs {
@@ -41,6 +42,7 @@ impl Default for FfmpegArgs {
             stats_period: 0.5,
             decode: false,
             ten_bit: false,
+            vaapi_device: String::from("/dev/dri/renderD128"),
         }
     }
 }
@@ -53,6 +55,7 @@ impl FfmpegArgs {
         current_bitrate: u32,
         decode: bool,
         ten_bit: bool,
+        vaapi_device: String,
     ) -> FfmpegArgs {
         let ffmpeg_args = FfmpegArgs {
             first_input,
@@ -61,6 +64,7 @@ impl FfmpegArgs {
             encoder_args: encoder_args.to_string(),
             decode,
             ten_bit,
+            vaapi_device,
             ..Default::default()
         };
 
@@ -100,6 +104,17 @@ impl FfmpegArgs {
         // always pass the '-y' flag, for output to be overwritten
         output.push_str("-y ");
 
+        let is_vaapi = self.encoder.contains("vaapi");
+        if is_vaapi && !self.decode && !self.is_vmaf {
+            output.push_str(
+                format!(
+                    "-init_hw_device vaapi=va:{} -filter_hw_device va ",
+                    self.vaapi_device
+                )
+                .as_str(),
+            );
+        }
+
         if self.decode {
             let vendor = get_vendor_for_codec(&self.encoder);
             let hwaccel = match vendor {
@@ -108,12 +123,19 @@ impl FfmpegArgs {
                 Vendor::IntelQSV => "qsv",
                 // TODO: implement this
                 Vendor::Apple => "apple",
+                Vendor::Vaapi => "vaapi",
                 Vendor::Unknown => "error",
             };
 
             output.push_str("-hwaccel ");
             output.push_str(hwaccel);
-            output.push_str(" ");
+            output.push(' ');
+
+            if is_vaapi {
+                output.push_str("-hwaccel_device ");
+                output.push_str(&self.vaapi_device);
+                output.push(' ');
+            }
         }
 
         if self.report {
@@ -139,6 +161,10 @@ impl FfmpegArgs {
             if self.is_vmaf {
                 append_vmaf_only_args(&mut output);
             } else {
+                if is_vaapi {
+                    let upload_format = if self.ten_bit { "p010" } else { "nv12" };
+                    output.push_str(format!(" -vf format={},hwupload", upload_format).as_str());
+                }
                 append_encode_only_args(
                     &mut output,
                     self.bitrate,
@@ -149,7 +175,7 @@ impl FfmpegArgs {
         }
 
         // add in pixel format of 10-bit if specified
-        if self.ten_bit {
+        if self.ten_bit && !is_vaapi {
             output.push(' ');
             output.push_str("-pix_fmt yuv420p10le");
         }
@@ -318,6 +344,76 @@ mod tests {
         );
     }
 
+    #[test]
+    fn vaapi_encode_initializes_device_and_uploads_frames() {
+        let args = FfmpegArgs::build_ffmpeg_args(
+            INPUT_ONE.to_string(),
+            "h264_vaapi".to_string(),
+            &"-rc_mode CBR -profile:v high".to_string(),
+            BITRATE,
+            false,
+            false,
+            "/dev/dri/renderD129".to_string(),
+        );
+
+        assert_eq!(
+            args.to_string(),
+            "-progress tcp://localhost:1234 -stats_period 0.5 -y -init_hw_device vaapi=va:/dev/dri/renderD129 -filter_hw_device va -i 1080-60.y4m -vf format=nv12,hwupload -b:v 6M -c:v h264_vaapi -rc_mode CBR -profile:v high -f null -"
+        );
+    }
+
+    #[test]
+    fn vaapi_ten_bit_encode_uploads_p010_frames() {
+        let args = FfmpegArgs::build_ffmpeg_args(
+            INPUT_ONE.to_string(),
+            "hevc_vaapi".to_string(),
+            &"-rc_mode CBR -profile:v main10".to_string(),
+            BITRATE,
+            false,
+            true,
+            "/dev/dri/renderD128".to_string(),
+        );
+
+        assert!(args.to_string().contains("-vf format=p010,hwupload"));
+        assert!(!args.to_string().contains("-pix_fmt yuv420p10le"));
+    }
+
+    #[test]
+    fn av1_vaapi_encode_uses_main_profile_and_hardware_upload() {
+        let args = FfmpegArgs::build_ffmpeg_args(
+            INPUT_ONE.to_string(),
+            "av1_vaapi".to_string(),
+            &"-rc_mode CBR -profile:v main".to_string(),
+            BITRATE,
+            false,
+            false,
+            "/dev/dri/renderD128".to_string(),
+        );
+
+        assert!(args.to_string().contains("-vf format=nv12,hwupload"));
+        assert!(args
+            .to_string()
+            .contains("-c:v av1_vaapi -rc_mode CBR -profile:v main"));
+    }
+
+    #[test]
+    fn vaapi_decode_selects_requested_device() {
+        let args = FfmpegArgs::build_ffmpeg_args(
+            INPUT_ONE.to_string(),
+            "h264_vaapi".to_string(),
+            &String::new(),
+            BITRATE,
+            true,
+            false,
+            "/dev/dri/renderD129".to_string(),
+        );
+
+        assert_eq!(
+            args.to_string(),
+            "-progress tcp://localhost:1234 -stats_period 0.5 -y -hwaccel vaapi -hwaccel_device /dev/dri/renderD129 -i 1080-60.y4m -f null -"
+        );
+    }
+
     fn get_one_input_args() -> FfmpegArgs {
         let args = Cli {
             encoder: ENCODER.to_string(),
@@ -339,6 +435,7 @@ mod tests {
             args.bitrate,
             false,
             false,
+            String::from("/dev/dri/renderD128"),
         );
     }
 

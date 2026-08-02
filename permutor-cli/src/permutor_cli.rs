@@ -1,6 +1,6 @@
 use clap::Parser;
 
-use cli::cli_util::{error_with_ack, standard_cli_check};
+use cli::cli_util::{error_with_ack, standard_cli_check, validate_vaapi_options};
 
 #[derive(Parser)]
 pub struct PermutorCli {
@@ -31,7 +31,7 @@ pub struct PermutorCli {
     /// runs just the first permutation for given encoder; useful for testing the tool & output
     #[arg(short, long)]
     pub test_run: bool,
-    /// adds in '-pix_fmt yuv420p10le' to force 10-bit encoding
+    /// forces 10-bit encoding; VAAPI HEVC uploads p010 hardware frames
     #[arg(long)]
     pub ten_bit: bool,
     /// maximum value to increase the bitrate to (in 5Mb/s intervals); if not specified, tool will not permute over bitrate values
@@ -46,6 +46,9 @@ pub struct PermutorCli {
     /// the GPU you wish to run the encode on; defaults to the first/only GPU found in your system
     #[arg(short, long, default_value = "0")]
     pub gpu: u8,
+    /// DRM render node used by VAAPI encoders
+    #[arg(long, value_name = "device", default_value = "/dev/dri/renderD128")]
+    pub vaapi_device: String,
     /// opt-out of using b frames for either H264 or HEVC encoders; currently only supported for Nvidia GPUs
     #[arg(short, long)]
     pub no_b_frame: bool,
@@ -60,6 +63,7 @@ impl PermutorCli {
             &self.files_directory,
             false,
         );
+        validate_vaapi_options(&self.encoder, &self.vaapi_device, self.ten_bit, false);
 
         if self.source_file.is_empty() {
             println!("Error: No source file was provided to run on, please specify an input file");

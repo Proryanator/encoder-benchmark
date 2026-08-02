@@ -7,6 +7,7 @@ pub mod nvenc;
 pub mod permute;
 pub mod qsv;
 mod resolutions;
+pub mod vaapi;
 pub mod vendor;
 
 pub fn get_vendor_for_codec(codec: &String) -> Vendor {
@@ -19,6 +20,8 @@ pub fn get_vendor_for_codec(codec: &String) -> Vendor {
         return Vendor::IntelQSV;
     } else if codec.contains("videotoolbox") {
         return Vendor::Apple;
+    } else if codec.contains("vaapi") {
+        return Vendor::Vaapi;
     }
 
     return Vendor::Unknown;

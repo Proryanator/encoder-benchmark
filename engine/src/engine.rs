@@ -39,6 +39,7 @@ pub fn run_encode(
         p.bitrate,
         p.decode_run,
         p.ten_bit,
+        p.vaapi_device,
     );
 
     let encode_start_time = SystemTime::now();
@@ -141,10 +142,15 @@ fn log_header(
     }
 
     println!("[Resolution:\t{}x{}]", metadata.width, metadata.height);
-    println!("[Encoder:\t{}]", permutation.encoder);
+    println!("[Encoder:\t{}]", format_encoder_label(&permutation));
     println!("[FPS:\t\t{}]", metadata.fps);
     println!("[Bitrate:\t{}Mb/s]", permutation.bitrate);
     println!("[{}]", permutation.encoder_settings);
+}
+
+fn format_encoder_label(permutation: &Permutation) -> String {
+    let bit_depth = if permutation.ten_bit { 10 } else { 8 };
+    format!("{} ({}-bit)", permutation.encoder, bit_depth)
 }
 
 pub fn spawn_ffmpeg_child(

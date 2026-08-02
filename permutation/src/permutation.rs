@@ -15,6 +15,7 @@ pub struct Permutation {
     // determines whether this permutation is the decode run or not
     pub decode_run: bool,
     pub ten_bit: bool,
+    pub vaapi_device: String,
     // whether we are doing any decoding at all
     pub is_decoding: bool,
 }
@@ -34,6 +35,7 @@ impl Permutation {
             decode_run: false,
             is_decoding: false,
             ten_bit: false,
+            vaapi_device: String::from("/dev/dri/renderD128"),
         }
     }
 
