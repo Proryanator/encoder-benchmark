@@ -62,6 +62,7 @@ supported.
 - **Intel Quick Sync Video H264/HEVC** (h264_qsv, hevc_qsv)
 - ***Intel Arc AV1** (av1_qsv)
 - **Apple Silicon H264/HEVC** (h264_videotoolbox, hevc_videotoolbox)
+- ***VAAPI H264/HEVC/AV1 on Linux** (h264_vaapi, hevc_vaapi, av1_vaapi; commonly used with AMD or Intel GPUs)
 
 The following have code in the project to 'support it' but currently <i>do not</i> function correctly:
 
@@ -114,6 +115,10 @@ it's highly suggested to use the same version, or at least version `6.*` of ffmp
     - For Mac, recommended to install via `brew install ffmpeg` (will install ffpmpeg and ffprobe)
     - For Linux, recommended to install using your distro's package manager. Note: the default one may be a much lower
       version than `6.0` and may require more setup
+    - To use VAAPI on Linux, install the VAAPI driver package supplied by your distribution for your GPU vendor. For
+      example, AMD commonly uses the Mesa VAAPI driver, while current Intel hardware uses `intel-media-driver` (iHD)
+      and older Intel hardware may require the legacy i965 driver
+    - Make sure your user can access the DRM render nodes under `/dev/dri`
 2) <a href='https://www.7-zip.org/download.html'>7-Zip</a> to unzip any downloaded ffmpeg binaries
 3) ffmpeg/ffprobe must be available on your path (tool will error out if it can't find
    either); <a href='https://www.architectryan.com/2018/03/17/add-to-the-path-on-windows-10/'>quick path setup guide for
@@ -155,6 +160,36 @@ benchmark is as simple as:
 ### Stopping the tool
 
 Kill the tool at any time by hitting `ctrl-c` in the terminal/console where the tool is running.
+
+### VAAPI on Linux
+
+VAAPI encoders use a DRM render node instead of the numeric `--gpu` option used by NVENC and AMF. The default device is
+`/dev/dri/renderD128`; select a different GPU with `--vaapi-device`:
+
+`./benchmark -e h264_vaapi -s 1080-60.y4m --vaapi-device /dev/dri/renderD128`
+
+On a mixed-GPU system, pass the render node belonging to the GPU you want to benchmark, for example
+`/dev/dri/renderD129`. VAAPI render-node ordering is independent of the numeric `--gpu` option.
+
+The user running the benchmark must have permission to access the render device. First inspect the selected render
+node and its permissions:
+
+`ls -l /dev/dri/renderD128`
+
+If the device belongs to a non-root group such as `render` or `video`, add your user to that group—for example,
+`sudo usermod -aG render $USER`—then log out and back in for the new group membership to take effect. If the device's
+group is `root`, do not add your user to the `root` group; instead, change the device's group to one your user belongs
+to, for example `sudo chgrp "$(id -gn)" /dev/dri/renderD128`. This change may be reset when the device or system restarts.
+You can alternatively run the benchmark with `sudo`, but this is not recommended.
+
+For 10-bit HEVC or AV1, add `--ten-bit`. Ten-bit H264 VAAPI is not supported by this tool.
+
+VAAPI is separate from vendor-specific FFmpeg backends such as Intel QSV and Nvidia NVENC. Use `h264_vaapi`,
+`hevc_vaapi`, or `av1_vaapi` to benchmark VAAPI through a DRM render node. AV1 encoding requires hardware and a VAAPI
+driver that exposes AV1 encode support.
+
+Before running, verify that the FFmpeg build exposes the requested `h264_vaapi`, `hevc_vaapi`, or `av1_vaapi` encoder
+with `ffmpeg -encoders`, and inspect available render nodes with `ls /dev/dri/renderD*`.
 
 ### Understanding the results
 

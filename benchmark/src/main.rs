@@ -13,6 +13,7 @@ use codecs::get_vendor_for_codec;
 use codecs::nvenc::Nvenc;
 use codecs::permute::Permute;
 use codecs::qsv::QSV;
+use codecs::vaapi::Vaapi;
 use codecs::vendor::Vendor;
 use engine::benchmark_engine::BenchmarkEngine;
 use ffmpeg::metadata::MetaData;
@@ -67,6 +68,7 @@ fn benchmark() {
         permutation.bitrate = bitrate;
         permutation.encoder_settings = settings;
         permutation.verbose = cli.verbose;
+        permutation.vaapi_device = cli.vaapi_device.clone();
 
         // tell this encode run that we'll want to preserve the file output
         if cli.decode {
@@ -282,6 +284,10 @@ fn get_benchmark_settings_for(cli: &BenchmarkCli) -> String {
                 apple_h264.get_benchmark_settings()
             }
         }
+        Vendor::Vaapi => {
+            let vaapi = Vaapi::new(&cli.encoder, cli.ten_bit);
+            vaapi.get_benchmark_settings()
+        }
         Vendor::Unknown => {
             // nothing to do here
             String::from("")
@@ -292,6 +298,10 @@ fn get_benchmark_settings_for(cli: &BenchmarkCli) -> String {
 fn get_bitrate_for(metadata: &MetaData, string: String) -> u32 {
     if string.contains("nvenc") {
         return *Nvenc::get_resolution_to_bitrate_map(metadata.fps)
+            .get(&metadata.get_res())
+            .unwrap();
+    } else if string.contains("vaapi") {
+        return *Vaapi::get_resolution_to_bitrate_map(metadata.fps)
             .get(&metadata.get_res())
             .unwrap();
     } else {

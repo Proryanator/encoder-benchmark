@@ -86,6 +86,32 @@ pub fn standard_cli_check(
     }
 }
 
+pub fn validate_vaapi_options(
+    encoder: &String,
+    vaapi_device: &String,
+    ten_bit: bool,
+    was_ui_opened: bool,
+) {
+    if !encoder.contains("vaapi") {
+        return;
+    }
+
+    if !cfg!(target_os = "linux") {
+        println!("Error: VAAPI encoders are currently supported only on Linux");
+        error_with_ack(was_ui_opened);
+    }
+
+    if !Path::new(vaapi_device).exists() {
+        println!("Error: VAAPI device [{}] does not exist", vaapi_device);
+        error_with_ack(was_ui_opened);
+    }
+
+    if encoder == "h264_vaapi" && ten_bit {
+        println!("Error: 10-bit encoding is not supported by h264_vaapi");
+        error_with_ack(was_ui_opened);
+    }
+}
+
 pub fn error_with_ack(ack: bool) {
     // want to give the user a chance to acknowledge the error
     if ack {
