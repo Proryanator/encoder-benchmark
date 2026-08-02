@@ -59,10 +59,10 @@ supported.
 
 - ***Nvidia NVENC H264/HEVC** (h264_nvenc, hevc_nvenc)
 - ***AMD H264/HEVC** (h264_amf, hevc_amf)
-- ***VAAPI H264/HEVC/AV1 on Linux** (h264_vaapi, hevc_vaapi, av1_vaapi; commonly used with AMD or Intel GPUs)
 - **Intel Quick Sync Video H264/HEVC** (h264_qsv, hevc_qsv)
 - ***Intel Arc AV1** (av1_qsv)
 - **Apple Silicon H264/HEVC** (h264_videotoolbox, hevc_videotoolbox)
+- ***VAAPI H264/HEVC/AV1 on Linux** (h264_vaapi, hevc_vaapi, av1_vaapi; commonly used with AMD or Intel GPUs)
 
 The following have code in the project to 'support it' but currently <i>do not</i> function correctly:
 
