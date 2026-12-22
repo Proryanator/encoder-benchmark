@@ -337,6 +337,49 @@ permutation/benchmark in the background. Here's how to build the tool and do jus
 1. Run `cargo build --release` to generate the binaries
 2. Run `./target/release/permutor-cli` or `./target/release/benchmark` respectively (adjust with `.exe` for Windows)
 
+#### Building on Linux
+
+The release section currently only provides Windows `.exe` artifacts, so on Linux the tools are built from source.
+These steps were verified by @geerlingguy on x86_64 (Ubuntu 25.10) and on arm64 (Raspberry Pi, Debian 13) as
+documented in [#80](https://github.com/Proryanator/encoder-benchmark/issues/80):
+
+1. Install Rust with rustup (latest stable built fine):
+
+   ```bash
+   curl https://sh.rustup.rs -sSf | sh
+   ```
+
+   Log out and back in afterwards so `cargo` is on your path.
+
+2. Make sure `ffmpeg` and `ffprobe` are installed and on your path. The tools call `ffprobe` to read metadata from
+   the source files; if it cannot be used the run panics with
+   `ffprobe was not able to read information on the file; check your file paths for accuracy`.
+
+3. Clone the repo and build both tools:
+
+   ```bash
+   git clone https://github.com/Proryanator/encoder-benchmark.git
+   cd encoder-benchmark
+   cargo build --release
+   ```
+
+4. Download the source files as described in [Installation and Setup](#installation-and-setup) and extract
+   them into the same directory you run the tools from. While testing in #80, running against files located
+   elsewhere triggered the `ffprobe` panic above; keeping them next to the binaries (which the benchmark tool also
+   asks about interactively) worked on both machines.
+
+5. Run the tools:
+
+   ```bash
+   ./target/release/benchmark
+   ./target/release/permutor-cli -h
+   ```
+
+Arch Linux users can instead install the community-maintained AUR packages
+[encoder-benchmark](https://aur.archlinux.org/packages/encoder-benchmark) (latest release) or
+[encoder-benchmark-git](https://aur.archlinux.org/packages/encoder-benchmark-git) (latest main); see
+[packaging/linux/aur](packaging/linux/aur/README.md).
+
 ### Adding Support for New Encoders
 
 To help with onboarding new encoders/vendors (and know how existing ones are supported), here is a step-by-step guide to
